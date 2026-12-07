@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PRS Rimfire Trainer</title>
+<style>
+:root{--bg:#10151a;--panel:#18202a;--line:#2a3643;--tx:#e6edf3;--mut:#8b9aa9;--acc:#e8a33d;--ok:#4fc27a;--bad:#e5574f;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,select,input{font:inherit;color:var(--tx);background:#223040;border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}button:hover{background:#2b3d50}button:disabled{opacity:.4;cursor:default}
+.mono{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:17px;margin:0;letter-spacing:.3px}
+header h1 span{color:var(--acc)}
+.stat{display:flex;flex-direction:column;line-height:1.15}
+.stat b{font-size:17px}.stat small{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+.sp{flex:1}
+.set{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.set label{color:var(--mut);font-size:12px}
+</style>
+<header>
+  <h1>PRS <span>Rimfire</span> Trainer</h1>
+  <div class="stat"><b id="hStage" class="mono">#1</b><small>Stage</small></div>
+  <div class="stat"><b id="hTime" class="mono">0:00</b><small>Tempo (par <span id="hPar"></span>)</small></div>
+  <div class="stat"><b id="hPts" class="mono">0</b><small>Punti stage</small></div>
+  <div class="stat"><b id="hTot" class="mono">0</b><small>Totale · record <span id="hBest">0</span></small></div>
+  <div class="sp"></div>
+  <div class="set">
+    <label>Modalità <select id="sMode"><option value="beginner">Beginner</option><option value="pro">Pro</option></select></label>
+    <label>Unità <select id="sUnit"><option>MIL</option><option>MOA</option></select></label>
+    <label>Livello <select id="sDiff"><option value="allenamento">Allenamento</option><option value="standard" selected>Standard</option><option value="esperto">Esperto</option></select></label>
+    <label>Zero <select id="sZero"><option value="50">50 m</option><option value="100">100 m</option></select></label>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;padding:14px;max-width:1180px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.card h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);font-weight:600}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+</style>
+<main>
+  <div class="col">
+    <style>
+      #scopeWrap{position:relative;width:100%;max-width:640px;margin:0 auto}
+      #scope{width:100%;aspect-ratio:1;display:block;border-radius:50%;background:#000}
+      .scopeBar{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap}
+      #shotMsg{min-height:44px;margin-top:8px;padding:8px 10px;border-radius:8px;background:#0e1319;border:1px solid var(--line)}
+      #shotMsg.hit{border-color:var(--ok)}#shotMsg.miss{border-color:var(--bad)}
+    </style>
+    <div class="card">
+      <h2 id="scopeTitle">Cannocchiale</h2>
+      <div id="scopeWrap"><canvas id="scope"></canvas></div>
+      <div class="scopeBar">
+        <span id="scopeInfo" class="mono" style="color:var(--mut)"></span>
+        <span><button id="bAudio">Audio: on</button> <button id="bZoom">Zoom ×2 (Z)</button></span>
+      </div>
+      <div id="stabRow" style="display:none;align-items:center;gap:10px;margin-top:8px"><span style="color:var(--mut);font-size:12px;text-transform:uppercase">Stabilità</span><div style="flex:1;height:10px;background:#0e1319;border:1px solid var(--line);border-radius:6px;overflow:hidden"><i id="stabFill" style="display:block;height:100%;width:0;background:linear-gradient(90deg,#e5574f,#e8a33d,#4fc27a)"></i></div><span id="posLbl" class="mono" style="font-size:12px"></span></div>
+      <div id="shotMsg">Seleziona un bersaglio, imposta le torrette e spara.</div>
+    </div>
+
+    <style>
+      .tur{display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center}
+      .tur .lab{color:var(--mut);font-size:12px;text-transform:uppercase}
+      .tur .val{font-size:22px;font-weight:700}
+      .tur .val small{font-size:12px;font-weight:400;color:var(--mut)}
+      .btns{display:flex;gap:6px;flex-wrap:wrap}
+      .btns button{min-width:46px}
+      #fire{width:100%;margin-top:10px;padding:14px;font-size:17px;font-weight:700;background:var(--acc);color:#1a1205;border-color:var(--acc)}
+      #fire:hover{filter:brightness(1.1)}
+      #fire:disabled{background:#3a3326}
+    </style>
+    <div class="card">
+      <h2>Torrette <span style="text-transform:none;letter-spacing:0;font-weight:400" id="clickInfo"></span></h2>
+      <div class="tur">
+        <div class="lab">Elevazione</div>
+        <div><div class="val mono" id="vElev">0.0</div>
+          <div class="btns"><button data-d="elev" data-v="-10">−10</button><button data-d="elev" data-v="-1">−1</button><button data-d="elev" data-v="1">+1</button><button data-d="elev" data-v="10">+10</button></div></div>
+        <div class="lab">Vento</div>
+        <div><div class="val mono" id="vWind">0.0</div>
+          <div class="btns"><button data-d="wind" data-v="-10">−10 SX</button><button data-d="wind" data-v="-1">−1</button><button data-d="wind" data-v="1">+1</button><button data-d="wind" data-v="10">+10 DX</button></div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button id="bReset">Azzera torrette</button><span style="color:var(--mut);align-self:center;font-size:12px">Tasti: ↑↓ elev · ←→ vento · Maiusc ×10 · Spazio spara · 1-6 bersaglio</span></div>
+      <button id="fire">SPARA</button>
+    </div>
+  </div>
+
+  <div class="col">
+    <style>
+      #tList{display:flex;flex-direction:column;gap:6px}
+      .tg{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#121a22;cursor:pointer;text-align:left;width:100%}
+      .tg.sel{border-color:var(--acc);background:#1e2833}
+      .tg .n{font-weight:700;color:var(--acc)}
+      .tg .d{color:var(--mut);font-size:12px}
+      .tg .st{font-size:12px;white-space:nowrap}
+      .tg.hit .n::after{content:" ✓";color:var(--ok)}
+      .tg.out .n::after{content:" ✗";color:var(--bad)}
+    </style>
+    <div class="card"><h2>Bersagli stage</h2><div id="tList"></div></div>
+
+    <style>
+      .kes{background:#1d1f22;border:2px solid #3a3d42;border-radius:16px;padding:10px;box-shadow:inset 0 0 0 2px #0c0d0e}
+      .lcd{background:#b8c9a2;color:#1b2414;border-radius:8px;padding:8px 10px;font-family:"Courier New",ui-monospace,monospace;display:grid;grid-template-columns:1fr 112px;gap:6px 10px}
+      .lcd .big{font-size:40px;font-weight:700;line-height:1}.lcd .big small{font-size:14px;margin-left:4px}
+      .lcd .lb{font-size:10px;letter-spacing:.8px;opacity:.7;text-transform:uppercase}
+      .lcd .row{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 8px;grid-column:1/3;border-top:1px solid #1b241455;padding-top:6px}
+      .lcd .row b{display:block;font-size:17px}
+      #wind{width:112px;height:112px;grid-row:1/3;grid-column:2}
+      .kbar{display:flex;justify-content:space-between;color:#8b9aa9;font-size:10px;letter-spacing:1px;padding:6px 4px 0}
+    </style>
+    <div class="card">
+      <h2>Kestrel (simulato)</h2>
+      <div class="kes">
+        <div class="lcd mono">
+          <div><div class="lb">Vento</div><div class="big"><span id="kWs">0.0</span><small>m/s</small></div></div>
+          <canvas id="wind" width="224" height="224"></canvas>
+          <div><div class="lb">Media / Raffica max</div><div><b id="kAvgMax" style="font-size:17px">0.0 / 0.0</b></div><div class="lb" style="margin-top:4px">Direzione</div><b id="kDir" style="font-size:17px">ore 3</b></div>
+          <div class="row">
+            <div><span class="lb">Laterale</span><b id="kCross">—</b></div>
+            <div><span class="lb">Frontale</span><b id="kHead">—</b></div>
+            <div><span class="lb">Temp</span><b id="kTemp">0 °C</b></div>
+            <div><span class="lb">Press. stazione</span><b id="kBaro">0 hPa</b></div>
+            <div><span class="lb">Alt. densità</span><b id="kDa">0 m</b></div>
+            <div><span class="lb">Densità aria</span><b id="kRho">0</b></div>
+          </div>
+        </div>
+        <div class="kbar"><span>WIND</span><span>CROSS</span><span>WEATHER</span><span>DA</span></div>
+      </div>
+      <div class="hint" id="clockHint"></div>
+    </div>
+
+    <style>
+      #proCard .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      #proCard label{display:flex;flex-direction:column;gap:3px;color:var(--mut);font-size:11px;text-transform:uppercase}
+      #proCard input,#proCard select{width:100%}
+    </style>
+    <div class="card" id="proCard" style="display:none">
+      <h2>Dati munizione (Pro)</h2>
+      <div class="g">
+        <label style="grid-column:1/3">Munizione<select id="pAmmo"></select></label>
+        <label>MV a 15 °C (m/s)<input id="pMv" type="number" step="0.5"></label>
+        <label>BC (curva rimfire)<input id="pBc" type="number" step="0.002"></label>
+        <label>Sens. temp. (m/s per °C)<input id="pTc" type="number" step="0.05"></label>
+        <label>&nbsp;<span style="display:flex;gap:6px"><button id="pReset" style="flex:1">Catalogo</button><button id="pLot" style="flex:1">Nuovo lotto</button></span></label>
+      </div>
+      <div class="hint">La dope card è calcolata con questi dati e con le condizioni dello stage. Il lotto che spari ha MV, BC e sensibilità leggermente diversi (nascosti): correggi i dati finché la dope coincide con gli impatti. Il debrief a fine stage suggerisce una MV.</div>
+    </div>
+
+    <style>
+      table{border-collapse:collapse;width:100%}
+      th,td{padding:4px 8px;text-align:right;border-bottom:1px solid var(--line)}
+      th:first-child,td:first-child{text-align:left}
+      th{color:var(--mut);font-size:11px;text-transform:uppercase;font-weight:600}
+      tr.cur td{background:#26303c;color:var(--acc);font-weight:700}
+      #solBox{margin-top:10px;padding:9px 10px;border:1px dashed var(--acc);border-radius:8px;display:none}
+    </style>
+    <div class="card">
+      <h2>Dope card <span id="dopeSub" style="text-transform:none;letter-spacing:0;font-weight:400">(atmosfera standard 15 °C, 0 m)</span></h2>
+      <table><thead><tr><th>Dist.</th><th id="thE">Elev.</th><th id="thW">Vento 1 m/s</th></tr></thead><tbody id="dope"></tbody></table>
+      <div class="hint"><span id="profTxt">Profilo: .22 LR SK gialle · MV 326 m/s · BC 0,1975 con curva rimfire di ZeroDot · ottica a 6,5 cm.<br></span>Vento: valore pieno per 1 m/s di vento a 90°. Moltiplica per velocità × fattore orario. Temperatura e quota cambiano la correzione reale.</div>
+      <div id="solBox"><b>Soluzione (modalità allenamento)</b><div id="solTxt" class="mono"></div><button id="bApply" style="margin-top:6px">Applica soluzione</button></div>
+    </div>
+
+    <style>
+      #log{margin:0;padding:0;list-style:none;max-height:170px;overflow:auto}
+      #log li{padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+      .seedRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+      .seedRow input{width:110px}
+    </style>
+    <div class="card">
+      <h2>Registro colpi</h2>
+      <ul id="log"></ul>
+      <div class="seedRow"><button id="bNew">Nuovo stage</button><button id="bRetry">Ripeti stage</button><label style="color:var(--mut)">Seed <input id="iSeed" type="number" min="1" max="999999"></label><button id="bSeed">Carica</button></div>
+    </div>
+  </div>
+</main>
+
+<style>
+#end{position:fixed;inset:0;background:rgba(5,8,11,.82);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+#end .box{background:var(--panel);border:1px solid var(--acc);border-radius:14px;padding:22px;max-width:640px;width:100%;max-height:92vh;overflow:auto}
+#endDebrief{margin-bottom:14px;font-size:13px}#endDebrief h4{margin:10px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut)}#endDebrief tr.mis td{color:var(--bad)}#endDebrief p{margin:4px 0}
+#end h3{margin:0 0 10px;font-size:20px}
+#end .big{font-size:38px;font-weight:800;color:var(--acc)}
+</style>
+<div id="end"><div class="box"><h3>Stage completato</h3><div class="big mono" id="endPts">0</div><div id="endTxt" style="margin:8px 0 12px"></div><div id="endDebrief"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eNext" style="background:var(--acc);color:#1a1205;border-color:var(--acc)">Prossimo stage</button><button id="eRetry">Ripeti</button></div></div></div>
+
+<script>
+// ===== Motore balistico .22 LR (G1, integrazione RK2) =====
+const MOA_RAD = Math.PI / (180 * 60); // 2.908882e-4
+const MIL_RAD = 0.001;
+const CUSTOM_RF_T=[
+  [0,.2283],[.05,.2283],[.1,.2282],[.15,.2281],[.2,.2281],[.25,.2281],
+  [.3,.2281],[.35,.2281],[.4,.2281],[.45,.2281],[.5,.2281],[.55,.2281],
+  [.6,.2281],[.65,.2281],[.7,.2288],[.725,.2296],[.75,.2307],[.775,.2320],
+  [.8,.2334],[.825,.2359],[.85,.2389],[.875,.2480],[.9,.2604],[.925,.2819],
+  [.95,.3111],[.975,.3496],[1.0,.3975],[1.025,.4530],[1.05,.5010],[1.075,.5476],
+  [1.1,.5719],[1.125,.5895],[1.15,.5943],[1.175,.5933],[1.2,.5881],[1.225,.5810],
+  [1.25,.5736],[1.275,.5690],[1.3,.5651],[1.325,.5629],[1.35,.5609],[1.375,.5591],
+  [1.4,.5575],[1.425,.5558],[1.45,.5543],[1.475,.5527],[1.5,.5513],[1.525,.5499],
+  [1.55,.5485],[1.575,.5472],[1.6,.5460],[1.625,.5449],[1.65,.5438],[1.675,.5428],
+  [1.7,.5419],[1.725,.5410],[1.75,.5401],[1.775,.5393],[1.8,.5385],[1.825,.5377],
+  [1.85,.5369],[1.875,.5361],[1.9,.5354],[1.925,.5346],[1.95,.5338],[2.0,.5323],
+  [2.1,.5294],[2.2,.5267],[2.3,.5240],[2.4,.5216],[2.5,.5193],[2.6,.5170],
+  [2.65,.5160],[2.7,.5149],[2.8,.5129],[2.9,.5109],[3.0,.5091],[3.1,.5074],
+  [3.2,.5058],[3.3,.5043],[3.4,.5029],[3.5,.5017],[3.6,.5006],[3.7,.4995],
+  [3.8,.4986],[3.9,.4977],[4.0,.4969],
+];
+function cdG1(m) { // curva rimfire custom di ZeroDot/V.E.G.A. (validata vs Applied Ballistics)
+  const T = CUSTOM_RF_T;
+  if (m <= T[0][0]) return T[0][1];
+  if (m >= T[T.length - 1][0]) return T[T.length - 1][1];
+  let lo = 0, hi = T.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (T[mid][0] <= m) lo = mid; else hi = mid; }
+  const f = (m - T[lo][0]) / (T[hi][0] - T[lo][0]);
+  return T[lo][1] + f * (T[hi][1] - T[lo][1]);
+}
+
+// Munizione di riferimento
+// Parametri da profilo ZeroDot: curva custom rimfire, BC 0.1975, MV 326.1 m/s (SK gialle), ottica a 6.5 cm
+const AMMO = { mv: 326.1, bc: 0.1975, sightH: 0.065, zeroR: 50 };
+const STD = { tempC: 15, altM: 0 };
+
+function atmosphere(tempC, altM) {
+  const T = tempC + 273.15;
+  const P = 101325 * Math.pow(1 - 2.25577e-5 * altM, 5.25588); // Pa
+  return { rho: P / (287.05 * T), cs: 20.05 * Math.sqrt(T) };
+}
+function mvAt(tempC) { return AMMO.mv + 0.55 * (tempC - 15); }
+
+// Traiettoria fino a distanza R. Ritorna {y (m, rispetto linea di mira), t (s), v}
+function fly(R, theta, env) {
+  const { rho, cs } = atmosphere(env.tempC, env.altM);
+  const mv = env.mv != null ? env.mv : mvAt(env.tempC);
+  const kBase = 0.5 * rho / (703.07 * (env.bc != null ? env.bc : AMMO.bc)); // stessa convenzione di physSolve (ZeroDot)
+  const g = 9.80665, dt = 0.0005;
+  let x = 0, y = -AMMO.sightH, vx = mv * Math.cos(theta), vy = mv * Math.sin(theta), t = 0;
+  const acc = (vx, vy) => {
+    const v = Math.hypot(vx, vy), k = kBase * cdG1(v / cs) * v;
+    return [-k * vx, -g - k * vy];
+  };
+  for (let i = 0; i < 20000; i++) {
+    const [ax1, ay1] = acc(vx, vy);
+    const vxm = vx + ax1 * dt / 2, vym = vy + ay1 * dt / 2;
+    const [ax2, ay2] = acc(vxm, vym);
+    const nx = x + vxm * dt, ny = y + vym * dt;
+    const nvx = vx + ax2 * dt, nvy = vy + ay2 * dt;
+    if (nx >= R) {
+      const f = (R - x) / (nx - x);
+      return { y: y + (ny - y) * f, t: t + dt * f, v: Math.hypot(vx + (nvx - vx) * f, vy + (nvy - vy) * f), mv };
+    }
+    x = nx; y = ny; vx = nvx; vy = nvy; t += dt;
+  }
+  return { y: -999, t: 99, v: 0, mv };
+}
+
+// Angolo di zero (rad) in condizioni standard
+function solveAngle(R, env, targetY = 0) {
+  let lo = -0.005, hi = 0.06;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (fly(R, mid, env).y < targetY) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+const THETA0 = solveAngle(AMMO.zeroR, STD);
+
+function setZero(R) { AMMO.zeroR = R; return solveAngle(R, STD); }
+
+// Deriva da vento: lag rule. crosswind positivo = vento che spinge verso destra (m/s)
+function windDrift(R, crossMs, flightT, mv) { return crossMs * (flightT - R / mv); }
+
+// Correzione teorica (rad) per colpire il centro in condizioni env (senza vento), rispetto allo zero
+function solveElevation(R, env, theta0) {
+  return solveAngle(R, env) - theta0;
+}
+
+
+</script>
+<script>
+// ===== Gioco =====
+const $ = id => document.getElementById(id);
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(){let u=0;while(!u)u=Math.random();const v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const DIFF = {
+  allenamento:{gust:0,   off:0,  shotGust:0,   sigma:0.05, mvsd:0,   step:25},
+  standard:   {gust:.15, off:10, shotGust:.08, sigma:.2,   mvsd:2.5, step:25},
+  esperto:    {gust:.30, off:20, shotGust:.15, sigma:.25,  mvsd:3,   step:50},
+  pro:        {gust:.30, off:20, shotGust:.15, sigma:0,    mvsd:3,   step:25}
+};
+const PRO_AMMO = [
+  {n:'SK gialle (profilo ZeroDot)', mv:326.1, bc:.1975},
+  {n:'Lapua SLR', mv:320, bc:.192},
+  {n:'SK LR Match', mv:315, bc:.183},
+  {n:'CCI SV', mv:330, bc:.171},
+  {n:'Eley Tenex', mv:325, bc:.195},
+  {n:'RWS R50', mv:342, bc:.223}
+]; // BC stimati dal catalogo ZeroDot: BC G7 × 2,956 (conversione verso la curva rimfire)
+const POS_AMP = {Prono:.25, Barricata:.6, Instabile:1.0}; // ampiezza picco oscillazione in MOA
+const K = {avgSum:0,n:0,max:0};
+const S = {mode:'beginner',pro:{ai:0,mv:326.1,bc:.1975,tc:.5,mvOff:0,bcF:1,tcOff:0},appTheta0:THETA0,wobT0:performance.now(),wobOn:false,rec:[],unit:'MIL',diff:'standard',zero:50,theta0:THETA0,zoom:false,seed:1,env:null,targets:[],sel:0,elev:0,wind:0,startT:0,par:0,done:false,busy:false,anim:null,audio:true,stageId:0,total:0,best:0,log:[],stageNo:0,tick:null};
+const D = () => S.mode==='pro' ? DIFF.pro : DIFF[S.diff];
+const unitRad = () => S.unit==='MOA' ? MOA_RAD : MIL_RAD;
+const clickVal = () => S.unit==='MOA' ? 0.25 : 0.1;
+const clickRad = () => clickVal()*unitRad();
+const maxWind = () => S.unit==='MOA' ? 80 : 60;
+const maxElev = () => S.unit==='MOA' ? 340 : 250;
+const fmtU = v => S.unit==='MOA' ? v.toFixed(2) : v.toFixed(1);
+const sgn = v => (v>0?'+':v<0?'−':'')+fmtU(Math.abs(v));
+try{S.best=+localStorage.getItem('prsBest')||0}catch(e){}
+
+function windVec(env,t){ // restituisce m/s di componente trasversale (+ = spinge verso destra)
+  const amp = D(), speed = env.ws*(1+t.u1*amp.gust), ang = (env.wdir + t.u2*amp.off)*Math.PI/180;
+  return {speed, cross: -speed*Math.sin(ang)};
+}
+function newStage(seed){
+  S.seed = seed; S.stageNo++; S.done = false; S.stageId++; S.busy = false; S.anim = null;
+  const r = mulberry32(seed);
+  const env = {tempC:Math.round(2+r()*30), altM:Math.round(r()*60)*10, ws:Math.round(Math.pow(r(),1.2)*75)/10, wdir:30*(1+Math.floor(r()*12))};
+  env.hPa = Math.round(1013.25*Math.pow(1-2.25577e-5*env.altM,5.25588));
+  const n = 4+Math.floor(r()*3), used = new Set(), ts = [];
+  while(ts.length<n){
+    const R = 40+5*Math.floor(r()*53); if(used.has(R)) continue; used.add(R);
+    const ang = .9+r()*1.8, dia = Math.max(8,Math.min(40,Math.round(R*ang*0.029089)));
+    ts.push({R,dia,u1:r()*2-1,u2:r()*2-1,shots:0,done:false,hit:false,pts:0,impacts:[]});
+  }
+  const rp = mulberry32(seed^0x5bd1e995); ts.forEach(q=>{q.pos=['Prono','Prono','Barricata','Barricata','Instabile'][Math.floor(rp()*5)];});
+  S.env = env; S.targets = ts; S.sel = 0; S.log = []; S.startT = Date.now(); S.rec = []; S.wobT0 = performance.now();
+  S.par = S.mode==='pro' ? 35+18*n : 60+25*n;
+  $('iSeed').value = seed; $('hPar').textContent = fmtT(S.par*1000);
+  $('end').style.display = 'none';
+  $('shotMsg').className=''; $('shotMsg').textContent='Seleziona un bersaglio, imposta le torrette e spara.';
+  renderAll();
+}
+const fmtT = ms => {const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const stagePts = () => S.targets.reduce((a,t)=>a+t.pts,0);
+
+function solution(t){
+  const env = {tempC:S.env.tempC, altM:S.env.altM};
+  const elev = (solveAngle(t.R,env)-S.theta0)/clickRad();
+  const f = fly(t.R, S.theta0+elev*clickRad(), env);
+  const w = windVec(S.env,{u1:0,u2:0}); // valore nominale all'anemometro
+  const drift = windDrift(t.R, w.cross, f.t, f.mv);
+  return {elev:Math.round(elev), wind:Math.round(-drift/t.R/clickRad())};
+}
+
+function wob(nowMs,t){ // oscillazione del reticolo (cm sul bersaglio) in modalità Pro
+  const tau=(nowMs-S.wobT0)/1000, A=POS_AMP[t.pos]*t.R*0.029089;
+  const br=0.45+0.55*(0.5+0.5*Math.cos(2*Math.PI*tau/5.5)); // 0.45 = pausa respiratoria
+  return {ox:A*br*(Math.sin(1.1*tau)+0.5*Math.sin(2.3*tau+1)), oy:A*br*(0.8*Math.sin(0.9*tau+2)+0.5*Math.sin(1.9*tau)), br};
+}
+function fire(){
+  const t = S.targets[S.sel]; if(!t||t.done||S.done||S.busy) return;
+  const pro = S.mode==='pro', d = D(), env = {tempC:S.env.tempC, altM:S.env.altM};
+  let sig, ox=0, oy=0;
+  if(pro){
+    const a = PRO_AMMO[S.pro.ai], w = wob(performance.now(), t); ox = w.ox; oy = w.oy;
+    env.mv = a.mv+S.pro.mvOff+(0.55+S.pro.tcOff)*(env.tempC-15)+gauss()*d.mvsd; env.bc = a.bc*S.pro.bcF;
+    sig = 0.08*MOA_RAD*t.R*100;
+  } else { env.mv = mvAt(env.tempC) + gauss()*d.mvsd; sig = d.sigma*MOA_RAD*t.R*100; }
+  const theta = S.theta0 + S.elev*clickRad();
+  const f = fly(t.R, theta, env);
+  const wv = windVec(S.env, t), gust = 1+gauss()*d.shotGust;
+  const yb = f.y*100, xb = windDrift(t.R, wv.cross*gust, f.t, f.mv)*100 + S.wind*clickRad()*t.R*100;
+  const y = yb + oy + gauss()*sig, x = xb + ox + gauss()*sig;
+  const hit = Math.hypot(x,y) <= t.dia/2+0.28;
+  const idx = S.sel, tofA = Math.min(0.9,Math.max(0.25,f.t*0.8)), sid = S.stageId, now = performance.now();
+  const parts = Array.from({length:16},()=>({a:Math.random()*6.283,s:.4+Math.random()*.9,r:Math.random()}));
+  const info = {R:t.R,pos:t.pos,yb,xb,ox,oy};
+  S.busy = true;
+  S.anim = {idx,t0:now,tof:tofA,imp:0.05+tofA,x,y,hit,parts,end:now+(0.05+tofA+1.1)*1000};
+  $('shotMsg').className=''; $('shotMsg').textContent='Colpo in volo…';
+  sfxShot(); renderTurrets(); startAnim();
+  setTimeout(()=>{ if(sid!==S.stageId) return; S.busy=false; commitShot(idx,x,y,hit,info); }, (0.05+tofA)*1000);
+}
+function commitShot(idx,x,y,hit,info){
+  const t = S.targets[idx];
+  t.shots++; t.impacts.push({x,y,hit});
+  if(S.mode==='pro') S.rec.push({idx,hit,...info});
+  sfxImpact(hit);
+  const uCm = t.R*100*unitRad();
+  const dy = y/uCm, dx = x/uCm;
+  let msg;
+  if(hit){ t.hit = true; t.done = true; t.pts = t.shots===1?10:5; msg = `<b style="color:var(--ok)">COLPITO</b> · bersaglio ${idx+1} (${t.R} m) · +${t.pts} punti`; $('shotMsg').className='hit'; }
+  else {
+    if(t.shots>=2) t.done = true;
+    msg = `<b style="color:var(--bad)">MANCATO</b> · ${Math.abs(y).toFixed(0)} cm ${y<0?'basso':'alto'}, ${Math.abs(x).toFixed(0)} cm a ${x<0?'sinistra':'destra'} (${Math.abs(dy).toFixed(1)} ${S.unit} ${y<0?'giù':'su'} · ${Math.abs(dx).toFixed(1)} ${S.unit} ${x<0?'SX':'DX'})`;
+    if(S.mode!=='pro' && S.diff!=='esperto') msg += `<br>Correzione: ${y<0?'+':'−'}${Math.abs(dy).toFixed(1)} elev · ${x<0?'+':'−'}${Math.abs(dx).toFixed(1)} vento DX`;
+    $('shotMsg').className='miss';
+  }
+  $('shotMsg').innerHTML = msg;
+  S.log.unshift(`#${idx+1} ${t.R} m · colpo ${t.shots}: ${hit?'HIT':'miss ('+y.toFixed(0)+' / '+x.toFixed(0)+' cm)'}`);
+  if(S.targets.every(q=>q.done)) finishStage();
+  renderAll();
+}
+// ----- Animazione e audio -----
+function recoil(t){ if(t<0) return 0; if(t<0.05) return t/0.05; return Math.exp(-(t-0.05)*9)*Math.cos((t-0.05)*18); }
+function startAnim(){ const loop=()=>{ drawScope(); if(S.anim&&performance.now()<S.anim.end) requestAnimationFrame(loop); else {S.anim=null; drawScope();} }; requestAnimationFrame(loop); }
+let AC=null;
+function ac(){ if(!S.audio) return null; try{ if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); return AC; }catch(e){ return null; } }
+function noiseBuf(c,dur){ const b=c.createBuffer(1,Math.floor(c.sampleRate*dur),c.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2); return b; }
+function sfxShot(){ const c=ac(); if(!c) return; try{
+  const s=c.createBufferSource(); s.buffer=noiseBuf(c,.25); const hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=900;
+  const g=c.createGain(); g.gain.value=.5; s.connect(hp); hp.connect(g); g.connect(c.destination); s.start();
+  const o=c.createOscillator(), g2=c.createGain(); o.frequency.setValueAtTime(140,c.currentTime); o.frequency.exponentialRampToValueAtTime(50,c.currentTime+.12);
+  g2.gain.setValueAtTime(.5,c.currentTime); g2.gain.exponentialRampToValueAtTime(.001,c.currentTime+.15); o.connect(g2); g2.connect(c.destination); o.start(); o.stop(c.currentTime+.16);
+}catch(e){} }
+function sfxImpact(hit){ const c=ac(); if(!c) return; try{
+  if(hit){ [1750,2620,3400].forEach((fr,i)=>{ const o=c.createOscillator(), g=c.createGain(); o.frequency.value=fr; g.gain.setValueAtTime(.22/(i+1),c.currentTime); g.gain.exponentialRampToValueAtTime(.0008,c.currentTime+.6); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+.65); }); }
+  else { const s=c.createBufferSource(); s.buffer=noiseBuf(c,.12); const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=500; const g=c.createGain(); g.gain.value=.35; s.connect(lp); lp.connect(g); g.connect(c.destination); s.start(); }
+}catch(e){} }
+
+function finishStage(){
+  S.done = true;
+  const ms = Date.now()-S.startT, hits = S.targets.filter(t=>t.hit).length, n = S.targets.length;
+  const bonus = Math.round(10*(hits/n)*Math.max(0,1-ms/1000/S.par));
+  const pts = stagePts()+bonus; S.total += pts;
+  if(S.total>S.best){S.best=S.total;try{localStorage.setItem('prsBest',S.best)}catch(e){}}
+  $('endPts').textContent = pts;
+  $('endTxt').innerHTML = `Colpiti ${hits}/${n} · tempo ${fmtT(ms)} (par ${fmtT(S.par*1000)}) · bonus tempo +${bonus}<br>Totale sessione: ${S.total} · record ${S.best}`;
+  $('endDebrief').innerHTML = S.mode==='pro' ? debrief(hits,n,pts) : '';
+  setTimeout(()=>{$('end').style.display='flex'},700);
+}
+function debrief(hits,n,pts){
+  const rec = S.rec, U = S.unit, uc = R=>R*100*unitRad(), f = v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2);
+  const rows = rec.map(r=>{ const u=uc(r.R), ex=Math.hypot(r.ox,r.oy)/(r.R*0.029089); let why='';
+    if(!r.hit){ why=' '+[['dope',Math.abs(r.yb)],['vento',Math.abs(r.xb)],['esecuzione',Math.hypot(r.ox,r.oy)]].sort((a,b)=>b[1]-a[1])[0][0]; }
+    return `<tr class="${r.hit?'':'mis'}"><td>#${r.idx+1}</td><td>${r.R} m</td><td>${r.pos}</td><td>${r.hit?'✓ colpito':'✗'+why}</td><td class="mono">${f(r.yb/u)}</td><td class="mono">${f(r.xb/u)}</td><td class="mono">${ex.toFixed(2)}</td></tr>`; }).join('');
+  const band = (lo,hi)=>{const q=rec.filter(r=>r.R>=lo&&r.R<hi); return q.length?`${q.filter(r=>r.hit).length}/${q.length}`:'—';};
+  const far = rec.filter(r=>r.R>=100), bias = k=>far.length?far.reduce((a,r)=>a+r[k]/uc(r.R),0)/far.length:0;
+  const bE = bias('yb'), bW = bias('xb'); let adv = '';
+  if(far.length>=3 && Math.abs(bE)>0.12){
+    const Rm = far.reduce((a,r)=>a+r.R,0)/far.length, e0 = {tempC:S.env.tempC,altM:S.env.altM,mv:S.pro.mv,bc:S.pro.bc}, e1 = {...e0,mv:S.pro.mv+1};
+    const dN = (solveAngle(Rm,e1)-solveAngle(S.zero,{tempC:15,altM:0,mv:S.pro.mv+1,bc:S.pro.bc})) - (solveAngle(Rm,e0)-S.appTheta0);
+    const b = bE*unitRad(), dMV = dN<0 ? -b/dN : 0;
+    adv += `<p>Elevazione oltre 100 m: scarto medio <b>${f(bE)} ${U}</b> (${bE>0?'impatti alti: la dope sovra-corregge':'impatti bassi: la dope sotto-corregge'}). ${Math.abs(dMV)>=0.5&&Math.abs(dMV)<30?`Prova MV <b>${(S.pro.mv+dMV).toFixed(1)} m/s</b> (ora ${S.pro.mv.toFixed(1)}).`:''}</p>`;
+  } else if(far.length>=3) adv += `<p>Elevazione oltre 100 m: scarto medio ${f(bE)} ${U}. Dope in linea.</p>`;
+  if(rec.length>=3 && Math.abs(bW)>0.1) adv += `<p>Vento: scarto medio <b>${f(bW)} ${U}</b> (${bW>0?'impatti a destra: hai corretto troppo verso destra':'impatti a sinistra: hai corretto troppo verso sinistra'}).</p>`;
+  const exAvg = rec.length?rec.reduce((a,r)=>a+Math.hypot(r.ox,r.oy)/(r.R*0.029089),0)/rec.length:0;
+  let hist=''; try{ const h=JSON.parse(localStorage.getItem('prsHist')||'[]'); h.push({seed:S.seed,hits,n,pts,bE:+bE.toFixed(2),bW:+bW.toFixed(2)}); localStorage.setItem('prsHist',JSON.stringify(h.slice(-20)));
+    hist = h.slice(-6,-1).reverse().map(x=>`<tr><td>#${x.seed}</td><td>${x.hits}/${x.n}</td><td>${x.pts}</td><td class="mono">${f(x.bE)}</td><td class="mono">${f(x.bW)}</td></tr>`).join(''); }catch(e){}
+  return `<h4>Debrief colpo per colpo (${U}: elev + = alto, vento + = destra)</h4>
+  <table><thead><tr><th>Bers.</th><th>Dist.</th><th>Posizione</th><th>Esito</th><th>Elev.</th><th>Vento</th><th>Oscill. MOA</th></tr></thead><tbody>${rows}</tbody></table>
+  <h4>Sintesi</h4><p>Centri per fascia: &lt;100 m ${band(0,100)} · 100-200 m ${band(100,200)} · &gt;200 m ${band(200,999)} · oscillazione media al colpo ${exAvg.toFixed(2)} MOA.</p>${adv}
+  ${hist?`<h4>Stage precedenti (pro)</h4><table><thead><tr><th>Seed</th><th>Colpiti</th><th>Punti</th><th>Elev.</th><th>Vento</th></tr></thead><tbody>${hist}</tbody></table>`:''}`;
+}
+
+// ----- Render -----
+function renderAll(){renderMode();renderLog();renderHead();renderTargets();renderEnv();renderDope();renderTurrets();renderSolution();drawScope();}
+function renderHead(){
+  $('hStage').textContent = '#'+S.seed; $('hPts').textContent = stagePts();
+  $('hTot').textContent = S.total; $('hBest').textContent = S.best;
+}
+function renderTargets(){
+  const el = $('tList'); el.innerHTML = '';
+  S.targets.forEach((t,i)=>{
+    const b = document.createElement('button');
+    b.className = 'tg'+(i===S.sel?' sel':'')+(t.hit?' hit':(t.done?' out':''));
+    const moa = (t.dia/(t.R*0.029089)).toFixed(1);
+    b.innerHTML = `<span class="n">${i+1}</span><span><b class="mono">${t.R} m</b> <span class="d">Ø ${t.dia} cm · ${moa} MOA${S.mode==='pro'?' · '+t.pos:''}</span></span><span class="st mono">${'●'.repeat(Math.max(0,2-t.shots))}${'○'.repeat(Math.min(2,t.shots))}${t.pts?' · '+t.pts+' pt':''}</span>`;
+    b.onclick = ()=>{S.sel=i;renderAll();};
+    el.appendChild(b);
+  });
+}
+function renderEnv(){
+  const e = S.env, clk = e.wdir/30===12?12:e.wdir/30;
+  const at = atmosphere(e.tempC,e.altM), da = 44330.77*(1-Math.pow(at.rho/1.225,0.234969)), ang = e.wdir*Math.PI/180;
+  $('kDir').textContent = 'ore '+clk; $('kTemp').textContent = e.tempC+' °C'; $('kBaro').textContent = e.hPa+' hPa';
+  $('kDa').textContent = Math.round(da)+' m'; $('kRho').textContent = at.rho.toFixed(3)+' kg/m³';
+  const showC = S.mode!=='pro' && S.diff!=='esperto', cr = -e.ws*Math.sin(ang), hd = e.ws*Math.cos(ang);
+  $('kCross').textContent = showC ? (cr>0.05?'→ ':cr<-0.05?'← ':'')+Math.abs(cr).toFixed(1)+' m/s' : '—';
+  $('kHead').textContent = showC ? (hd>0?'↑ contro ':'↓ in coda ')+Math.abs(hd).toFixed(1) : '—';
+  K.avgSum = 0; K.n = 0; K.max = 0; kesTick();
+  $('clockHint').innerHTML = S.mode==='pro' ? 'Modalità Pro: raffiche ±30 %, direzione variabile tra bersagli, componenti non mostrate.' : S.diff==='esperto' ? 'Livello esperto: raffiche ±30 %, direzione variabile tra bersagli.' : 'Fattori orari: 3/9 = 1,00 · 2/10 = 0,87 · 1/11 = 0,50 · 12/6 = 0. Il vento da destra spinge a sinistra: correggi verso destra.';
+  const c = $('wind'), x = c.getContext('2d'), W = c.width, m = W/2;
+  x.clearRect(0,0,W,W); x.strokeStyle='#1b2414'; x.lineWidth=3; x.beginPath(); x.arc(m,m,m-10,0,7); x.stroke();
+  x.fillStyle='#1b2414'; x.font='bold 20px system-ui'; x.textAlign='center'; x.textBaseline='middle';
+  for(let h=1;h<=12;h++){const a=h*Math.PI/6; x.fillText(h%3===0||h===12?h:'·', m+Math.sin(a)*(m-32), m-Math.cos(a)*(m-32));}
+  const a = e.wdir*Math.PI/180, sx = m+Math.sin(a)*(m-46), sy = m-Math.cos(a)*(m-46);
+  x.strokeStyle='#1b2414'; x.fillStyle='#1b2414'; x.lineWidth=7; x.beginPath(); x.moveTo(sx,sy); x.lineTo(m+Math.sin(a)*14,m-Math.cos(a)*14); x.stroke();
+  const ux=-Math.sin(a), uy=Math.cos(a), tx=m+Math.sin(a)*8, ty=m-Math.cos(a)*8;
+  x.beginPath(); x.moveTo(tx,ty); x.lineTo(tx-ux*0+(-uy)*13+ux*-22*-1*0,ty);x.closePath();
+  x.beginPath(); x.moveTo(m,m); x.lineTo(m+Math.sin(a)*34+Math.cos(a)*14*-1*-1, m-Math.cos(a)*34+Math.sin(a)*14); x.lineTo(m+Math.sin(a)*34-Math.cos(a)*14, m-Math.cos(a)*34-Math.sin(a)*14); x.closePath(); x.fill();
+  x.fillStyle='#1b2414'; x.beginPath(); x.arc(m,m,7,0,7); x.fill();
+  x.fillStyle='#1b2414'; x.font='16px system-ui'; x.fillText('▲ bersagli',m,m+34);
+}
+function dopeAt(R){
+  if(S.mode==='pro'){
+    const e = {tempC:S.env.tempC,altM:S.env.altM,mv:S.pro.mv+S.pro.tc*(S.env.tempC-15),bc:S.pro.bc};
+    const need = solveAngle(R,e)-S.appTheta0, f = fly(R,S.appTheta0+need,e);
+    return {e:need/unitRad(), w:windDrift(R,1,f.t,f.mv)/R/unitRad()};
+  }
+  const need = solveAngle(R,STD)-S.theta0;
+  const f = fly(R,S.theta0+need,STD);
+  return {e:need/unitRad(), w:windDrift(R,1,f.t,f.mv)/R/unitRad()};
+}
+function renderDope(){
+  $('thE').textContent = 'Elev. '+S.unit; $('thW').textContent = 'Vento 1 m/s';
+  const rows = [], st = D().step, t = S.targets[S.sel];
+  for(let R=50;R<=300;R+=st){const d=dopeAt(R); const cur = t && Math.abs(t.R-R)<st/2;
+    rows.push(`<tr class="${cur?'cur':''}"><td>${R} m</td><td class="mono">${sgn(d.e)}</td><td class="mono">${d.w.toFixed(2)}</td></tr>`);}
+  $('dope').innerHTML = rows.join('');
+}
+function renderTurrets(){
+  const e = S.elev*clickVal(), w = S.wind*clickVal();
+  $('vElev').innerHTML = `${sgn(e)} <small>${S.unit} · ${S.elev} clic</small>`;
+  $('vWind').innerHTML = `${w>0?'→ DX ':w<0?'← SX ':''}${fmtU(Math.abs(w))} <small>${S.unit} · ${Math.abs(S.wind)} clic</small>`;
+  $('clickInfo').textContent = `(1 clic = ${S.unit==='MOA'?'¼ MOA':'0,1 MIL'})`;
+  const t = S.targets[S.sel]; $('fire').disabled = !t||t.done||S.done||S.busy;
+  $('fire').textContent = t&&t.done ? 'BERSAGLIO CHIUSO' : 'SPARA';
+}
+function renderSolution(){
+  const box = $('solBox'), t = S.targets[S.sel];
+  if(S.mode==='pro'||S.diff!=='allenamento'||!t){box.style.display='none';return;}
+  const s = solution(t); box.style.display='block';
+  $('solTxt').textContent = `Elev ${s.elev>0?'+':''}${s.elev} clic (${sgn(s.elev*clickVal())} ${S.unit}) · Vento ${s.wind>0?'DX ':s.wind<0?'SX ':''}${Math.abs(s.wind)} clic (${fmtU(Math.abs(s.wind)*clickVal())} ${S.unit})`;
+  $('bApply').onclick = ()=>{S.elev=s.elev;S.wind=s.wind;renderAll();};
+  $('log').innerHTML = S.log.slice(0,8).map(l=>`<li>${l}</li>`).join('');
+}
+function renderLog(){ $('log').innerHTML = S.log.slice(0,8).map(l=>`<li>${l}</li>`).join(''); }
+
+// ----- Modalità Pro -----
+function applyProZero(){
+  const a = PRO_AMMO[S.pro.ai];
+  S.theta0 = solveAngle(S.zero,{tempC:15,altM:0,mv:a.mv+S.pro.mvOff,bc:a.bc*S.pro.bcF});
+  S.appTheta0 = solveAngle(S.zero,{tempC:15,altM:0,mv:S.pro.mv,bc:S.pro.bc});
+}
+function proInit(newLot){
+  const a = PRO_AMMO[S.pro.ai], cl = (v,m)=>Math.max(-m,Math.min(m,v));
+  if(newLot){ S.pro.mvOff = cl(gauss()*3,5); S.pro.bcF = 1+cl(gauss()*.04,.08); S.pro.tcOff = cl(gauss()*.08,.15); }
+  S.pro.mv = a.mv; S.pro.bc = a.bc; S.pro.tc = 0.5; applyProZero(); syncPro();
+}
+function syncPro(){ $('pAmmo').value = S.pro.ai; $('pMv').value = S.pro.mv.toFixed(1); $('pBc').value = S.pro.bc.toFixed(4); $('pTc').value = S.pro.tc.toFixed(2); }
+function wobLoop(){ if(S.mode!=='pro'){S.wobOn=false;return;} if(!S.anim) drawScope(); requestAnimationFrame(wobLoop); }
+function renderMode(){
+  const pro = S.mode==='pro';
+  $('proCard').style.display = pro?'block':'none'; $('stabRow').style.display = pro?'flex':'none';
+  $('sDiff').disabled = pro; $('profTxt').style.display = pro?'none':'inline';
+  $('dopeSub').textContent = pro ? '(dati munizione · condizioni attuali)' : '(atmosfera standard 15 °C, 0 m)';
+  if(pro&&!S.wobOn){S.wobOn=true;requestAnimationFrame(wobLoop);}
+}
+
+// ----- Cannocchiale -----
+function drawScope(){
+  const c = $('scope'), dpr = window.devicePixelRatio||1, size = Math.round(c.clientWidth*dpr)||600;
+  if(c.width!==size){c.width=size;c.height=size;}
+  const x = c.getContext('2d'), W = size, m = W/2, rad = m*0.94;
+  const t = S.targets[S.sel]; x.clearRect(0,0,W,W);
+  if(!t) return;
+  $('scopeTitle').textContent = `Cannocchiale · bersaglio ${S.sel+1} · ${t.R} m`;
+  const pro = S.mode==='pro', wo = pro ? wob(performance.now(),t) : {ox:0,oy:0,br:1};
+  if(pro){ $('stabFill').style.width = Math.round((1-wo.br)/0.55*100)+'%'; $('posLbl').textContent = t.pos; }
+  const fovMil = S.zoom?1.5:4, viewHalf = fovMil*t.R/10, ppc = rad/viewHalf, uCm = t.R*100*unitRad();
+  x.save(); x.beginPath(); x.arc(m,m,rad,0,7); x.clip();
+  const A = (S.anim&&S.anim.idx===S.sel) ? S.anim : null, tau = A ? (performance.now()-A.t0)/1000 : 0, kick = A ? recoil(tau) : 0;
+  if(A){ x.translate(0,-kick*W*0.05); const zs=1+kick*0.02; x.translate(m,m); x.scale(zs,zs); x.translate(-m,-m); }
+  x.save(); x.translate(-wo.ox*ppc, wo.oy*ppc);
+  const g = x.createLinearGradient(0,0,0,W); g.addColorStop(0,'#cdd6d9'); g.addColorStop(.52,'#d9dccf'); g.addColorStop(.53,'#8d9a78'); g.addColorStop(1,'#6f7c5d');
+  x.fillStyle = g; x.fillRect(-W,-W,3*W,3*W);
+  // palo e piastra
+  x.fillStyle='#4b4f55'; x.fillRect(m-3*ppc*0.6,m,6*ppc*0.6,rad);
+  const ti0 = A ? tau-A.imp : -1;
+  const sw = (A&&A.hit&&ti0>0) ? Math.exp(-3.2*ti0)*Math.sin(16*ti0)*0.07*t.dia*ppc*(A.x>=0?1:-1) : 0;
+  x.save(); x.translate(sw,0);
+  x.fillStyle = t.hit?'#4fc27a':'#d9433b'; x.strokeStyle='#2a1210'; x.lineWidth=Math.max(2,W/300);
+  x.beginPath(); x.arc(m,m,t.dia/2*ppc,0,7); x.fill(); x.stroke();
+  x.fillStyle='#fff'; x.font=`bold ${Math.max(12,Math.min(t.dia*ppc*0.5,W/9))}px system-ui`; x.textAlign='center'; x.textBaseline='middle'; x.fillText(S.sel+1,m,m);
+  x.restore();
+  x.restore();
+  // reticolo
+  x.strokeStyle='#0b0d0f'; x.fillStyle='#0b0d0f'; x.lineWidth=Math.max(1.2,W/420);
+  x.beginPath(); x.moveTo(m-rad,m); x.lineTo(m+rad,m); x.moveTo(m,m-rad); x.lineTo(m,m+rad); x.stroke();
+  let step = 1; const pxU = uCm*ppc; while(pxU*step<W/60) step = step<5?5:step*2;
+  x.font=`${Math.max(10,W/52)}px system-ui`; x.textAlign='center'; x.textBaseline='middle';
+  const maxN = Math.floor(rad/(pxU*step));
+  for(let k=-maxN;k<=maxN;k++){ if(!k) continue; const p = k*step*pxU, big = (k*step)%5===0, L = big?W/55:W/95;
+    x.beginPath(); x.moveTo(m+p,m-L); x.lineTo(m+p,m+L); x.moveTo(m-L,m+p); x.lineTo(m+L,m+p); x.stroke();
+    if(big||pxU*step>W/16){ x.fillText(Math.abs(k*step),m+p,m+L+W/60); x.fillText(Math.abs(k*step),m+L+W/60,m+p);} }
+  // impatti
+  x.save(); x.translate(-wo.ox*ppc, wo.oy*ppc);
+  t.impacts.forEach((im,i)=>{
+    let px = m+im.x*ppc, py = m-im.y*ppc; const dx=px-m, dy=py-m, dist=Math.hypot(dx,dy), out = dist>rad*0.96;
+    if(out){px=m+dx/dist*rad*0.94;py=m+dy/dist*rad*0.94;}
+    const last = i===t.impacts.length-1;
+    x.fillStyle = out?'#ffb02e':'#111'; x.strokeStyle = last?'#ffb02e':'#fff'; x.lineWidth = last?3:1.5;
+    x.beginPath(); x.arc(px,py,out?W/60:Math.max(3,0.28*ppc*1.4),0,7); x.fill(); x.stroke();
+    x.fillStyle='#111'; x.font=`bold ${W/40}px system-ui`; x.textAlign='left'; x.fillText(i+1,px+W/60,py-W/60);
+  });
+  if(A){
+    const ix0 = m+A.x*ppc, iy0 = m-A.y*ppc, dd = Math.hypot(ix0-m,iy0-m), k = dd>rad*0.94 ? rad*0.94/dd : 1;
+    const px = m+(ix0-m)*k, py = m+(iy0-m)*k;
+    if(tau<0.12){ const a=1-tau/0.12, gr=x.createRadialGradient(m,m+rad*0.95,0,m,m+rad*0.95,rad*0.95); gr.addColorStop(0,`rgba(255,238,175,${0.9*a})`); gr.addColorStop(1,'rgba(255,160,40,0)'); x.fillStyle=gr; x.fillRect(0,0,W,W); }
+    const p = (tau-0.05)/A.tof;
+    if(p>0&&p<1){
+      const sx = m, sy = m+rad*0.95, pos = q=>{const e=Math.pow(q,1.7); return [sx+(px-sx)*e, sy+(py-sy)*e];};
+      const [bx,by] = pos(p), [tx,ty] = pos(Math.max(0,p-0.14));
+      x.strokeStyle='rgba(255,255,255,.55)'; x.lineWidth=Math.max(1.5,W/220); x.beginPath(); x.moveTo(tx,ty); x.lineTo(bx,by); x.stroke();
+      x.fillStyle='#fff3c4'; x.beginPath(); x.arc(bx,by,Math.max(1.8,W/100*(1-0.7*Math.pow(p,1.7))),0,7); x.fill();
+    }
+    const ti = tau-A.imp;
+    if(ti>0 && ti<1 && k===1){
+      if(A.hit){
+        x.strokeStyle=`rgba(255,255,255,${Math.max(0,.8-ti*2.2)})`; x.lineWidth=2; x.beginPath(); x.arc(m+sw,m,t.dia/2*ppc+ti*rad*0.5,0,7); x.stroke();
+        A.parts.forEach(q=>{ const l=Math.min(1,ti/0.4); if(l>=1) return; const r0=q.s*ti*W*0.35, r1=r0+W*0.03*(1-l);
+          x.strokeStyle=`rgba(255,${200+q.r*50|0},120,${1-l})`; x.lineWidth=2; x.beginPath(); x.moveTo(px+Math.cos(q.a)*r0,py+Math.sin(q.a)*r0); x.lineTo(px+Math.cos(q.a)*r1,py+Math.sin(q.a)*r1); x.stroke(); });
+      } else {
+        A.parts.forEach(q=>{ const l=ti/0.9, r=q.s*ti*W*0.07; x.fillStyle=`rgba(${120+q.r*40|0},${105+q.r*30|0},85,${0.55*(1-l)})`;
+          x.beginPath(); x.arc(px+Math.cos(q.a)*r, py+Math.sin(q.a)*r*0.6-ti*W*0.05, W/90+ti*W/45*(0.5+q.r),0,7); x.fill(); });
+      }
+    }
+  }
+  x.restore();
+  x.restore();
+  x.strokeStyle='#000'; x.lineWidth=W*0.06; x.beginPath(); x.arc(m,m,rad+W*0.03,0,7); x.stroke();
+  $('scopeInfo').textContent = `FOV ±${fovMil} MIL · 1 ${S.unit} = ${(uCm).toFixed(1)} cm`;
+}
+
+// ----- Input -----
+function dial(which,v){
+  if(which==='elev') S.elev = Math.max(-maxWind(),Math.min(maxElev(),S.elev+v));
+  else S.wind = Math.max(-maxWind(),Math.min(maxWind(),S.wind+v));
+  renderTurrets(); drawScope();
+}
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>dial(b.dataset.d,+b.dataset.v));
+$('fire').onclick = fire;
+$('bReset').onclick = ()=>{S.elev=0;S.wind=0;renderTurrets();};
+$('bAudio').onclick = ()=>{S.audio=!S.audio;$('bAudio').textContent='Audio: '+(S.audio?'on':'off');};
+$('bZoom').onclick = ()=>{S.zoom=!S.zoom;drawScope();};
+$('bNew').onclick = ()=>newStage(1+Math.floor(Math.random()*999999));
+$('bRetry').onclick = ()=>newStage(S.seed);
+$('eNext').onclick = ()=>newStage(1+Math.floor(Math.random()*999999));
+$('eRetry').onclick = ()=>newStage(S.seed);
+$('bSeed').onclick = ()=>{const v=Math.max(1,Math.min(999999,+$('iSeed').value|0));newStage(v);};
+$('sUnit').onchange = e=>{
+  const ang = {e:S.elev*clickRad(), w:S.wind*clickRad()}; S.unit = e.target.value;
+  S.elev = Math.round(ang.e/clickRad()); S.wind = Math.round(ang.w/clickRad()); renderAll();
+};
+$('sDiff').onchange = e=>{S.diff=e.target.value;renderAll();};
+$('sZero').onchange = e=>{S.zero=+e.target.value; if(S.mode==='pro') applyProZero(); else S.theta0=solveAngle(S.zero,STD); S.elev=0;S.wind=0;renderAll();};
+PRO_AMMO.forEach((a,i)=>{const o=document.createElement('option');o.value=i;o.textContent=a.n;$('pAmmo').appendChild(o);});
+$('sMode').onchange = e=>{ S.mode=e.target.value; S.total=0; S.elev=0; S.wind=0;
+  if(S.mode==='pro') proInit(true); else S.theta0 = solveAngle(S.zero,STD);
+  newStage(S.seed); };
+$('pAmmo').onchange = e=>{ S.pro.ai=+e.target.value; proInit(true); S.elev=0; S.wind=0; renderAll(); };
+$('pMv').onchange = e=>{ S.pro.mv=+e.target.value||S.pro.mv; applyProZero(); renderAll(); };
+$('pBc').onchange = e=>{ S.pro.bc=Math.max(.05,+e.target.value||S.pro.bc); applyProZero(); renderAll(); };
+$('pTc').onchange = e=>{ S.pro.tc=+e.target.value; renderAll(); };
+$('pReset').onclick = ()=>{ const a=PRO_AMMO[S.pro.ai]; S.pro.mv=a.mv; S.pro.bc=a.bc; S.pro.tc=0.5; applyProZero(); syncPro(); renderAll(); };
+$('pLot').onclick = ()=>{ proInit(true); S.elev=0; S.wind=0; renderAll(); };
+document.addEventListener('keydown',e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const m = e.shiftKey?10:1; let used = true;
+  if(e.key==='ArrowUp') dial('elev',m); else if(e.key==='ArrowDown') dial('elev',-m);
+  else if(e.key==='ArrowRight') dial('wind',m); else if(e.key==='ArrowLeft') dial('wind',-m);
+  else if(e.key===' '||e.key==='Enter') fire();
+  else if(e.key==='z'||e.key==='Z'){S.zoom=!S.zoom;drawScope();}
+  else if(/^[1-9]$/.test(e.key)&&+e.key<=S.targets.length){S.sel=+e.key-1;renderAll();}
+  else used = false;
+  if(used) e.preventDefault();
+});
+new ResizeObserver(drawScope).observe($('scopeWrap'));
+function kesTick(){
+  if(!S.env) return; const tt = Date.now()/1000, g = Math.max(.04,D().gust+.08);
+  const v = Math.max(0, S.env.ws*(1+g*(0.7*Math.sin(tt*1.3)+0.5*Math.sin(tt*2.9+1)+0.3*Math.sin(tt*5.1+2))));
+  K.avgSum += v; K.n++; K.max = Math.max(K.max,v);
+  $('kWs').textContent = v.toFixed(1); $('kAvgMax').textContent = (K.avgSum/K.n).toFixed(1)+' / '+K.max.toFixed(1);
+}
+setInterval(kesTick,350);
+setInterval(()=>{ if(!S.done){$('hTime').textContent = fmtT(Date.now()-S.startT);} },500);
+newStage(1+Math.floor(Math.random()*999999));
+</script>
+</body>
+</html>
